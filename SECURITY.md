@@ -41,3 +41,13 @@ credited.
 ## Security Considerations
 
 This tool scans local files and writes reports. Treat scan reports as potentially sensitive -- they contain file paths and hashes from the scanned directory tree. When using `--sign`, protect your Ed25519 private key file with appropriate filesystem permissions.
+
+## Known advisories
+
+CI runs `pip-audit` over the package with every optional extra installed. Advisories it ignores are listed here; each is re-checked by the date shown and removed once a fix is available.
+
+| Advisory | Package | Reaches you through | Status | Re-check by |
+|---|---|---|---|---|
+| CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) | `pillow` <= 13.0.0 | `image` extra | No fixed `pillow` release exists. Not exploitable through this package: `toolkit_mmqa` opens and hashes images but never uses `ImageMath`. | 2027-01-05 |
+
+CVE-2026-137940 is a crash (denial of service) in `ImageMath` integer division and modulo on a crafted mode-`I` image. If your own code runs `ImageMath` on untrusted images, follow the upstream advisory and upgrade `pillow` as soon as a fixed release ships. When one does, the `image` extra will gain a floor pin on it and the ignore will be removed.

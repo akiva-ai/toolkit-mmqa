@@ -91,7 +91,9 @@ jobs:
     - run: pip install -e ".[signing,image,audio,fast,hf]"
     - run: bandit -r src/
     - name: Audit dependencies, every optional extra included
-      run: pip-audit --skip-editable
+      # Each ignored advisory is justified, with a re-check date, under "Known
+      # advisories" in SECURITY.md.
+      run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
 
   lint:
     runs-on: ubuntu-latest
