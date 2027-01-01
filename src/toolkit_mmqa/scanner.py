@@ -13,6 +13,7 @@ a report.
 from __future__ import annotations
 
 import logging
+import os
 import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -69,9 +70,11 @@ class ScanResult:
         file_count: Number of files successfully hashed.
         total_bytes: Sum of sizes (in bytes) of all hashed files.
         duplicates: Groups of relative file paths sharing the same SHA-256.
-        skipped_count: Files skipped due to I/O errors.
+        skipped_count: Files, and directories that could not be listed, skipped
+            due to I/O errors.
         skipped_oversized: Files skipped because they exceeded max_file_size.
-        skipped_symlinks: Symlinks skipped when follow_symlinks was False.
+        skipped_symlinks: Symlinks (to files or directories) skipped when
+            follow_symlinks was False.
         metadata: Provenance metadata for this scan.
         files: Per-file manifest mapping each hashed file's relative path
             (POSIX separators on every platform) to
@@ -128,6 +131,51 @@ def _with_progress(items: Any, total: int, enabled: bool) -> Any:
         yield item
 
 
+def _walk(root: Path, follow_symlinks: bool) -> tuple[list[Path], int, int]:
+    """List the files under *root*; return ``(files, unreadable_dirs, skipped_symlinks)``.
+
+    ``Path.rglob`` is not used because it silently leaves out directories it
+    cannot list and never enters symlinked directories.
+    """
+    files: list[Path] = []
+    unreadable = skipped_symlinks = 0
+    # Each directory carries the identities of the directories it was reached
+    # through, so a symlink back to one of them ends there instead of looping.
+    stack: list[tuple[Path, frozenset[tuple[int, int]]]] = [(root, frozenset())]
+    while stack:
+        directory, above = stack.pop()
+        try:
+            if follow_symlinks:
+                st = directory.stat()
+                if (st.st_dev, st.st_ino) in above:
+                    logger.debug(f"Symlink loop, not entered again: {directory}")
+                    continue
+                above |= {(st.st_dev, st.st_ino)}
+            with os.scandir(directory) as it:
+                entries = list(it)
+        except OSError as e:
+            if directory == root:
+                logger.error(f"Cannot read directory: {e}")
+                raise
+            logger.warning(f"Skipping directory {directory}: {e}")
+            unreadable += 1
+            continue
+        for entry in entries:
+            path = directory / entry.name
+            if entry.is_symlink() and not follow_symlinks:
+                logger.debug(f"Skipping symlink: {entry.name}")
+                skipped_symlinks += 1
+                continue
+            try:
+                if entry.is_dir():
+                    stack.append((path, above))
+                elif entry.is_file() or not path.exists():  # a broken link fails at stat
+                    files.append(path)
+            except OSError:
+                files.append(path)  # the caller's stat reports it
+    return sorted(files), unreadable, skipped_symlinks
+
+
 def scan(
     *,
     root: Path,
@@ -144,7 +192,8 @@ def scan(
         extensions: Set of file extensions to scan (None = all files)
         max_file_size: Maximum file size in bytes to process (None = no limit).
             Files exceeding this limit are skipped.
-        follow_symlinks: If False, symlinks are skipped. Default False.
+        follow_symlinks: If False, symlinks to files and directories are skipped.
+            Default False. Loops are detected and entered once.
         progress: If True, display a progress bar on stderr.
         workers: Number of threads hashing files in parallel (SHA-256 releases
             the GIL, so threads help on fast storage). Results do not depend on it.
@@ -153,7 +202,7 @@ def scan(
         ScanResult with file count, total bytes, and duplicate groups
 
     Raises:
-        PermissionError: If directory is not readable
+        PermissionError: If *root* itself is not readable
         OSError: If filesystem errors occur
     """
     root = root.resolve()
@@ -170,24 +219,12 @@ def scan(
     files: dict[str, dict[str, Any]] = {}
     total_bytes = 0
     file_count = 0
-    skipped_count = 0
     skipped_oversized = 0
-    skipped_symlinks = 0
+    all_files, skipped_count, skipped_symlinks = _walk(root, follow_symlinks)
 
-    try:
-        all_files = sorted(x for x in root.rglob("*") if x.is_file())
-    except PermissionError as e:
-        logger.error(f"Permission denied accessing directory: {e}")
-        raise
-
-    # Phase 1: filter (symlinks, extensions, size).
+    # Phase 1: filter (extensions, size).
     candidates: list[tuple[Path, int]] = []
     for p in all_files:
-        if p.is_symlink() and not follow_symlinks:
-            logger.debug(f"Skipping symlink: {p.name}")
-            skipped_symlinks += 1
-            continue
-
         if extensions is not None and p.suffix.lower().lstrip(".") not in extensions:
             continue
 
@@ -238,7 +275,7 @@ def scan(
         sys.stderr.flush()
 
     if skipped_count > 0:
-        logger.info(f"Skipped {skipped_count} files due to errors")
+        logger.info(f"Skipped {skipped_count} files or directories due to errors")
     if skipped_oversized > 0:
         logger.info(f"Skipped {skipped_oversized} files exceeding size limit")
     if skipped_symlinks > 0:

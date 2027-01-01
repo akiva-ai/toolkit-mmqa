@@ -208,7 +208,7 @@ Recursively hashes every file under `--root` and groups byte-identical files.
 | `--root` | required | Directory to scan |
 | `--extensions` | all | Comma-separated extensions to include, e.g. `txt,jsonl` |
 | `--max-file-size` | none | Skip files larger than this many bytes |
-| `--follow-symlinks` / `--skip-symlinks` | skip | Whether to follow symbolic links |
+| `--follow-symlinks` / `--skip-symlinks` | skip | Whether to follow symbolic links, to files and to directories. A file reached by two routes is listed twice, as a duplicate; a link back to a parent directory is not entered again |
 | `--progress` | off | Progress bar on stderr |
 | `--near-dup-text` | off | Also run near-duplicate text detection (see below) |
 | `--near-dup-threshold` | `0.8` | Similarity (0 to 1) at or above which two text files are near-duplicates. Requires `--near-dup-text` |
@@ -440,7 +440,7 @@ For `report` and `diff` the subject is the (newer) scan's dataset and
 | `file_count`, `total_bytes` | Files hashed and their total size |
 | `duplicates` | Groups (2+ paths) of byte-identical files, largest group first |
 | `files` | Per-file manifest: relative path to `{sha256, size}` |
-| `skipped_count`, `skipped_oversized`, `skipped_symlinks` | Files not hashed (I/O error, over `--max-file-size`, symlink) |
+| `skipped_count`, `skipped_oversized`, `skipped_symlinks` | Files not hashed (I/O error, over `--max-file-size`, symlink). A directory that cannot be listed, or a symlinked one not followed, counts as one |
 | `metadata` | Tool version, scanned root, UTC timestamp, filters used |
 | `images` | Only with `--image-checks`: `checked_count`, `decoded_count`, `corrupt` (`path`, `error`), `resolution` (min / median / max width and height), `max_distance`, `near_duplicate_groups`, `near_duplicate_pairs` (`a`, `b`, `distance`), and per-image `hashes` (`width`, `height`, `mode`, `phash`, `dhash`) |
 | `audio` | Only with `--audio-checks`: `checked_count`, `decoded_count`, `corrupt` (`path`, `error`), `unsupported` (`path`, `reason`), `duration` (total / min / median / max seconds), `sample_rates` and `channels` histograms, and per-file `files` (`duration`, `frames`, `sample_rate`, `channels`) |

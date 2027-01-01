@@ -76,6 +76,83 @@ def test_scan_broken_symlink(tmp_path: Path) -> None:
     assert result.file_count == 1
 
 
+def _symlink_dir(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError:  # Windows without the privilege
+        pytest.skip("cannot create symlinks here")
+
+
+def test_scan_follows_directory_symlinks_when_asked(tmp_path: Path) -> None:
+    store = tmp_path / "store"
+    (store / "deep").mkdir(parents=True)
+    (store / "deep" / "a.txt").write_text("same", encoding="utf-8")
+    root = tmp_path / "ds"
+    root.mkdir()
+    (root / "b.txt").write_text("same", encoding="utf-8")
+    _symlink_dir(root / "train", store)
+
+    followed = scan(root=root, follow_symlinks=True)
+    assert followed.duplicates == [["b.txt", "train/deep/a.txt"]]
+    assert followed.skipped_symlinks == 0
+
+    skipped = scan(root=root)
+    assert list(skipped.files) == ["b.txt"]
+    assert skipped.skipped_symlinks == 1
+
+
+def test_scan_survives_symlink_loops(tmp_path: Path) -> None:
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "f.txt").write_text(name, encoding="utf-8")
+    _symlink_dir(tmp_path / "a" / "up", tmp_path)
+    _symlink_dir(tmp_path / "a" / "to_b", tmp_path / "b")
+    _symlink_dir(tmp_path / "b" / "to_a", tmp_path / "a")
+    result = scan(root=tmp_path, follow_symlinks=True)
+    # Each directory is read once per route, never inside itself.
+    assert sorted(result.files) == ["a/f.txt", "a/to_b/f.txt", "b/f.txt", "b/to_a/f.txt"]
+
+
+def test_scan_counts_broken_symlink_as_unreadable_when_following(tmp_path: Path) -> None:
+    _symlink_dir(tmp_path / "gone.txt", tmp_path / "missing")
+    assert scan(root=tmp_path, follow_symlinks=True).skipped_count == 1
+    assert scan(root=tmp_path, follow_symlinks=True, extensions={"png"}).skipped_count == 0
+
+
+@pytest.fixture
+def locked_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A dataset with two equal files, one in a directory that cannot be listed.
+
+    ``os.scandir`` is patched because permissions do not bind root or Windows.
+    """
+    for name in ("open", "locked"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "f.txt").write_text("same", encoding="utf-8")
+    real = os.scandir
+
+    def scandir(path):
+        if Path(path).name == "locked":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    return tmp_path
+
+
+def test_scan_counts_unreadable_directory(
+    locked_dir: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    result = scan(root=locked_dir)
+    assert list(result.files) == ["open/f.txt"]
+    assert result.skipped_count == 1
+    assert "locked" in caplog.text
+
+
+def test_scan_raises_when_the_root_is_unreadable(locked_dir: Path) -> None:
+    with pytest.raises(PermissionError):
+        scan(root=locked_dir / "locked")
+
+
 # ============================================================================
 # Large files
 # ============================================================================

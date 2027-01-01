@@ -29,6 +29,12 @@ All notable changes to toolkit-mmqa are documented in this file.
   contaminated record in more than two million passed the default limit of 0.
 - `scan --image-checks` decoded only the first frame, so animated GIFs and
   multi-page TIFFs damaged or cut off after it were not reported as corrupt.
+- `scan` left out directories it was not allowed to list without a word. They are
+  now logged and counted in `skipped_count`; an unreadable `--root` exits 2.
+- `scan --follow-symlinks` followed links to files only: a dataset whose folders are
+  links scanned as 0 files. Directory links are now followed (loops are detected),
+  and counted in `skipped_symlinks` when not followed. Broken links count too:
+  as symlinks when not followed, as unreadable otherwise.
 
 ## [1.0.0] - 2026-09-26
 
