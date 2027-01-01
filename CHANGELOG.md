@@ -27,6 +27,8 @@ All notable changes to toolkit-mmqa are documented in this file.
   example after a failed export. That is now an `error` (exit 2).
 - `contamination` compared the rounded fraction with `--max-contamination`, so one
   contaminated record in more than two million passed the default limit of 0.
+- `scan --image-checks` decoded only the first frame, so animated GIFs and
+  multi-page TIFFs damaged or cut off after it were not reported as corrupt.
 
 ## [1.0.0] - 2026-09-26
 

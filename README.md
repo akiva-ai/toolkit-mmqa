@@ -232,9 +232,9 @@ Exact duplicates also appear as near-duplicates (similarity 1.0).
 
 **Image checks.** With `--image-checks`, every file with an image extension
 (`jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `tif`, `tiff`, `ppm`, `pgm`, `pbm`)
-is fully decoded with Pillow; files that fail (wrong format, truncated data,
+is fully decoded with Pillow, every frame or page included; files that fail (wrong format, truncated data,
 decompression-bomb limits) are listed as corrupt with the error. Each decoded
-image gets a 64-bit pHash and dHash with the same definitions as the
+image (its first frame) gets a 64-bit pHash and dHash with the same definitions as the
 [imagehash](https://github.com/JohannesBuchner/imagehash) library (grayscale,
 Lanczos resize, DCT or neighbour differences). Images whose pHashes differ in
 at most `--image-hash-distance` bits are grouped as near-duplicates; resized

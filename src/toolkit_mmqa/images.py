@@ -127,11 +127,17 @@ class ImageCheckResult:
 
 
 def _decode(path: Path) -> tuple[Any, str | None]:
-    """Fully decode *path*; return ``(image, None)`` or ``(None, error)``."""
+    """Fully decode *path* (every frame); return ``(first frame, None)`` or ``(None, error)``."""
     Image = _require_pillow()
     try:
         with Image.open(path) as probe:
             probe.verify()  # structure / checksum problems
+        with Image.open(path) as frames:
+            # Animations and multi-page TIFFs. Not MPO (phone JPEGs): its extra
+            # pictures are previews, and the photo itself is the first one.
+            for n in range(1, 1 if frames.format == "MPO" else getattr(frames, "n_frames", 1)):
+                frames.seek(n)
+                frames.load()
         img = Image.open(path)
         img.load()  # full decode: catches truncated data
         return img, None

@@ -131,6 +131,20 @@ def test_check_images_finds_corrupt_and_near_duplicates(tmp_path: Path) -> None:
     assert result.hashes["photo.png"]["width"] == 160
 
 
+@pytest.mark.parametrize("ext", ["gif", "tiff"])
+def test_damage_after_the_first_frame_is_corrupt(tmp_path: Path, ext: str) -> None:
+    frames = [_picture(seed) for seed in range(3)]
+    whole = tmp_path / f"whole.{ext}"
+    frames[0].save(whole, save_all=True, append_images=frames[1:])
+    data = whole.read_bytes()
+    (tmp_path / f"cut.{ext}").write_bytes(data[: len(data) * 9 // 10])
+    result = check_images(tmp_path, [whole.name, f"cut.{ext}"])
+    assert [c["path"] for c in result.corrupt] == [f"cut.{ext}"]
+    # The hash is still that of the first frame.
+    with Image.open(whole) as first:
+        assert result.hashes[whole.name]["phash"] == phash_hex(first)
+
+
 def test_cli_scan_image_checks_and_gate(tmp_path: Path) -> None:
     root = _dataset(tmp_path / "ds")
     out = tmp_path / "scan.json"
