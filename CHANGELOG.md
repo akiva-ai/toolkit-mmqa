@@ -35,6 +35,11 @@ All notable changes to toolkit-mmqa are documented in this file.
   links scanned as 0 files. Directory links are now followed (loops are detected),
   and counted in `skipped_symlinks` when not followed. Broken links count too:
   as symlinks when not followed, as unreadable otherwise.
+- `scan --fail-on ...` passed when it could not read some files, and
+  `--fail-on corrupt-media` passed MP3, FLAC or Ogg files it had not decoded because
+  the `[audio]` extra was missing. Unless a listed check fails, the verdict is now
+  `error` (exit 2), with the reason in `summary.error`. Scans without `--fail-on`
+  still only report.
 
 ## [1.0.0] - 2026-09-26
 

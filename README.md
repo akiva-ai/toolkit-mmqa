@@ -220,6 +220,11 @@ Recursively hashes every file under `--root` and groups byte-identical files.
 | `--audio-checks` | off | Decode every audio file (by extension) and report corrupt, truncated or empty files, durations, sample rates and channel counts |
 | `--image-hash-distance` | `8` | Maximum pHash Hamming distance (of 64 bits) for two images to be near-duplicates |
 
+With `--fail-on`, files that could not be checked are not a pass. When no listed
+check failed but a file or directory could not be read, or `corrupt-media` met audio
+that needs the `[audio]` extra, the verdict is `error` (exit 2) and
+`summary.error` says why. Use `--extensions` to leave file types out on purpose.
+
 **Near-duplicate text.** With `--near-dup-text`, every hashed file that is UTF-8
 text (no NUL byte, strict decode) is shingled into character trigrams and
 compared with 128-permutation MinHash. The similarity is an estimate of the
@@ -424,7 +429,7 @@ subject digest, so the report attests to exactly which files were checked.
 
 | Kind | Summary fields |
 |---|---|
-| `mmqa.scan` | `file_count`, `total_bytes`, `duplicate_group_count`, `duplicate_file_count`, `unique_content_count`, `skipped_files`, `near_duplicate_group_count` (with `--near-dup-text`), `image_count`, `image_near_duplicate_group_count`, `audio_count`, `audio_unsupported_count`, `audio_total_seconds` (with `--audio-checks`), `corrupt_media_count` (with either), `fail_on`, `failed_checks` |
+| `mmqa.scan` | `file_count`, `total_bytes`, `duplicate_group_count`, `duplicate_file_count`, `unique_content_count`, `skipped_files`, `near_duplicate_group_count` (with `--near-dup-text`), `image_count`, `image_near_duplicate_group_count`, `audio_count`, `audio_unsupported_count`, `audio_total_seconds` (with `--audio-checks`), `corrupt_media_count` (with either), `fail_on`, `failed_checks`, `error` (when `--fail-on` could not be decided) |
 | `mmqa.report` | `file_count`, `total_bytes`, `avg_file_size`, `duplicate_group_count`, `duplicate_file_count`, `unique_file_count`, `unique_content_count`, `largest_group_size` |
 | `mmqa.contamination` | `train_record_count`, `eval_record_count`, `contaminated_count`, `contaminated_fraction` (per target), `max_contamination`, `failed_targets`, `methods` |
 | `mmqa.dedup` | `record_count`, `exact_duplicate_group_count`, `exact_duplicate_count`, `near_duplicate_group_count` (with `--near-dup`), `removable_count`, `kept_count`, `empty_record_count`, `fail_on`, `failed_checks` |

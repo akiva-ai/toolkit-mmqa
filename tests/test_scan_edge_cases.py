@@ -6,12 +6,14 @@ permission errors (where possible), and other edge scenarios.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
 
 import pytest
 
+from toolkit_mmqa.cli import main
 from toolkit_mmqa.scanner import ScanResult, scan
 
 # ============================================================================
@@ -146,6 +148,22 @@ def test_scan_counts_unreadable_directory(
     assert list(result.files) == ["open/f.txt"]
     assert result.skipped_count == 1
     assert "locked" in caplog.text
+
+
+def test_cli_gate_does_not_pass_files_it_could_not_read(locked_dir: Path) -> None:
+    out = locked_dir.parent / f"{locked_dir.name}.json"
+    args = ["scan", "--root", str(locked_dir), "--out", str(out)]
+    gate = ["--fail-on", "exact-duplicates"]
+    assert main([*args, *gate]) == 2
+    pred = json.loads(out.read_bytes())["predicate"]
+    assert pred["verdict"] == "error"
+    assert pred["summary"]["failed_checks"] == []
+    assert "could not be read" in pred["summary"]["error"]
+    assert main(args) == 0
+
+    # A failure among the files that were read is still a failure.
+    (locked_dir / "open" / "copy.txt").write_text("same", encoding="utf-8")
+    assert main([*args, *gate]) == 1
 
 
 def test_scan_raises_when_the_root_is_unreadable(locked_dir: Path) -> None:

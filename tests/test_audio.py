@@ -116,6 +116,25 @@ def test_cli_scan_audio_checks_and_gate(tmp_path: Path) -> None:
     assert pred["details"]["audio"]["files"]["one_second.wav"]["duration"] == 1.0
 
 
+def test_cli_gate_does_not_pass_audio_it_could_not_decode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(audio_mod, "_soundfile", lambda: None)
+    root = tmp_path / "ds"
+    root.mkdir()
+    (root / "a.mp3").write_bytes(b"not audio")
+    out = tmp_path / "scan.json"
+    args = ["scan", "--root", str(root), "--audio-checks", "--out", str(out)]
+    assert main([*args, "--fail-on", "corrupt-media"]) == 2
+    pred = json.loads(out.read_bytes())["predicate"]
+    assert pred["verdict"] == "error" and pred["exit_code"] == 2
+    assert "[audio]" in pred["summary"]["error"]
+    assert pred["details"]["audio"]["unsupported"][0]["path"] == "a.mp3"
+    # Other gates do not depend on decoding, and without a gate the scan only reports.
+    assert main([*args, "--fail-on", "exact-duplicates"]) == 0
+    assert main(args) == 0
+
+
 def test_cli_corrupt_media_needs_a_media_check(tmp_path: Path) -> None:
     root = _dataset(tmp_path / "ds")
     assert main(["scan", "--root", str(root), "--fail-on", "corrupt-media"]) == 2

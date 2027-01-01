@@ -255,10 +255,12 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             f"Images: {images.checked_count} checked, {len(images.corrupt)} corrupt, "
             f"{len(images.near_duplicate_groups)} near-duplicate groups"
         )
+    audio_unsupported = 0
     if audio_checks:
         audio = check_audio(root_path, result.files)
         details["audio"] = audio.to_json()
         corrupt_count += len(audio.corrupt)
+        audio_unsupported = len(audio.unsupported)
         summary["audio_count"] = audio.checked_count
         summary["audio_unsupported_count"] = len(audio.unsupported)
         summary["audio_total_seconds"] = details["audio"]["duration"].get("total_seconds", 0.0)
@@ -273,7 +275,19 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     summary["fail_on"] = fail_on
     summary["failed_checks"] = sorted(failed)
-    verdict = VERDICT_FAIL if failed else VERDICT_PASS
+    verdict, exit_code = (
+        (VERDICT_FAIL, EXIT_GATE_FAILED) if failed else (VERDICT_PASS, EXIT_SUCCESS)
+    )
+    # A gate passes only if it saw everything it was asked to judge.
+    unchecked = []
+    if fail_on and result.skipped_count:
+        unchecked.append(f"{result.skipped_count} files or directories could not be read")
+    if "corrupt-media" in fail_on and audio_unsupported:
+        unchecked.append(f"{audio_unsupported} audio files need the [audio] extra to be decoded")
+    if unchecked and not failed:
+        verdict, exit_code = VERDICT_ERROR, EXIT_CLI_ERROR
+        summary["error"] = "--fail-on could not be decided: " + "; ".join(unchecked)
+        logger.error(summary["error"])
     envelope = build_envelope(
         kind=SCAN_KIND,
         subject=[
@@ -283,7 +297,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             }
         ],
         verdict=verdict,
-        exit_code=EXIT_GATE_FAILED if failed else EXIT_SUCCESS,
+        exit_code=exit_code,
         summary=summary,
         details=details,
     )
