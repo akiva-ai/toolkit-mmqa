@@ -2,6 +2,46 @@
 
 All notable changes to toolkit-mmqa are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `dedup --write-deduped` with the input file itself as the target (also through a
+  hard or symbolic link) erased the dataset and reported `pass`. It now exits 2 and
+  leaves the file alone; write to a new file instead.
+- `dedup --write-deduped` counted records differently from the analysis when a line
+  held a lone carriage return, so the copy lost unique records and kept duplicates.
+- Normalization dropped combining marks, which spell vowels and tones in Hindi,
+  Bengali, Tamil, Thai and other scripts. Different records compared equal:
+  `dedup` removed them, `contamination` reported false exact matches and counted
+  letters instead of words in its n-grams. Marks now stay in the word. Results for
+  these scripts change; ASCII, precomposed Latin, Cyrillic and CJK text does not.
+- `dedup --near-dup` grouped and removed records with no word characters (only
+  punctuation or emoji), which are documented as never grouped.
+- CSV rows that do not fit the header were read as cut-off or empty text, so
+  `contamination` could pass on data it had not compared. Extra cells (usually an
+  unquoted comma), rows too short for a requested field and broken quoting are now
+  errors with file and line.
+- CSV cells over 131,072 characters no longer stop the run with a traceback (exit 3).
+- `contamination` passed when a target or all training data held no records, for
+  example after a failed export. That is now an `error` (exit 2).
+- `contamination` compared the rounded fraction with `--max-contamination`, so one
+  contaminated record in more than two million passed the default limit of 0.
+- `scan --image-checks` decoded only the first frame, so animated GIFs and
+  multi-page TIFFs damaged or cut off after it were not reported as corrupt.
+- `scan` left out directories it was not allowed to list without a word. They are
+  now logged and counted in `skipped_count`; an unreadable `--root` exits 2.
+- `scan --follow-symlinks` followed links to files only: a dataset whose folders are
+  links scanned as 0 files. Directory links are now followed (loops are detected),
+  and counted in `skipped_symlinks` when not followed. Broken links count too:
+  as symlinks when not followed, as unreadable otherwise.
+- `scan --fail-on ...` passed when it could not read some files,
+  `--fail-on image-near-duplicates` passed corrupt images it had not compared, and
+  `--fail-on corrupt-media` passed MP3, FLAC or Ogg files it had not decoded because
+  the `[audio]` extra was missing. Unless a listed check fails, the verdict is now
+  `error` (exit 2), with the reason in `summary.error`. Scans without `--fail-on`
+  still only report.
+
 ## [1.0.0] - 2026-09-26
 
 First release on PyPI (published 2026-10-02): `pip install toolkit-mmqa`.

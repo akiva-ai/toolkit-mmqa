@@ -1,12 +1,12 @@
 """Toolkit Multimodal Dataset QA — dataset scanning, hashing, and deduplication.
 
-This package provides dataset QA utilities (files are compared as bytes;
-image/audio-aware checks are not implemented):
+This package provides dataset QA utilities:
 
 - **Train/eval and benchmark contamination** (exact, word n-gram, MinHash)
 - **Record-level dedup** for JSONL / JSON / CSV / text datasets
 - **Exact duplicate detection** via SHA-256 file hashing
 - **Near-duplicate text detection** via MinHash (Jaccard similarity)
+- **Image and audio checks** (``scan --image-checks`` / ``--audio-checks``)
 - **Report generation** with summary statistics
 - **File-level scan diff** (added / removed / modified files)
 - **Ed25519 signing** for scan result integrity verification

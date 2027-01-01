@@ -208,7 +208,7 @@ Recursively hashes every file under `--root` and groups byte-identical files.
 | `--root` | required | Directory to scan |
 | `--extensions` | all | Comma-separated extensions to include, e.g. `txt,jsonl` |
 | `--max-file-size` | none | Skip files larger than this many bytes |
-| `--follow-symlinks` / `--skip-symlinks` | skip | Whether to follow symbolic links |
+| `--follow-symlinks` / `--skip-symlinks` | skip | Whether to follow symbolic links, to files and to directories. A file reached by two routes is listed twice, as a duplicate; a link back to a parent directory is not entered again |
 | `--progress` | off | Progress bar on stderr |
 | `--near-dup-text` | off | Also run near-duplicate text detection (see below) |
 | `--near-dup-threshold` | `0.8` | Similarity (0 to 1) at or above which two text files are near-duplicates. Requires `--near-dup-text` |
@@ -220,11 +220,16 @@ Recursively hashes every file under `--root` and groups byte-identical files.
 | `--audio-checks` | off | Decode every audio file (by extension) and report corrupt, truncated or empty files, durations, sample rates and channel counts |
 | `--image-hash-distance` | `8` | Maximum pHash Hamming distance (of 64 bits) for two images to be near-duplicates |
 
+With `--fail-on`, files that could not be checked are not a pass. When no listed
+check failed but a file or directory could not be read, `image-near-duplicates` met a
+corrupt image (it has no hash to compare), or `corrupt-media` met audio that needs the
+`[audio]` extra, the verdict is `error` (exit 2) and `summary.error` says why. Use `--extensions` to leave file types out on purpose.
+
 **Near-duplicate text.** With `--near-dup-text`, every hashed file that is UTF-8
 text (no NUL byte, strict decode) is shingled into character trigrams and
 compared with 128-permutation MinHash. The similarity is an estimate of the
 Jaccard similarity of the trigram sets. Files that are not text are listed in
-`skipped_non_text`. Pairs are found with LSH banding. The band layout is chosen
+`skipped_non_text`, and files that could no longer be read in `unreadable`. Pairs are found with LSH banding. The band layout is chosen
 so that every pair whose estimate reaches the threshold is always compared, so
 LSH gives the same result as comparing all pairs. All text files are loaded
 into memory; use `--extensions` and `--max-file-size` to bound large datasets.
@@ -232,9 +237,9 @@ Exact duplicates also appear as near-duplicates (similarity 1.0).
 
 **Image checks.** With `--image-checks`, every file with an image extension
 (`jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `tif`, `tiff`, `ppm`, `pgm`, `pbm`)
-is fully decoded with Pillow; files that fail (wrong format, truncated data,
+is fully decoded with Pillow, every frame or page included; files that fail (wrong format, truncated data,
 decompression-bomb limits) are listed as corrupt with the error. Each decoded
-image gets a 64-bit pHash and dHash with the same definitions as the
+image (its first frame) gets a 64-bit pHash and dHash with the same definitions as the
 [imagehash](https://github.com/JohannesBuchner/imagehash) library (grayscale,
 Lanczos resize, DCT or neighbour differences). Images whose pHashes differ in
 at most `--image-hash-distance` bits are grouped as near-duplicates; resized
@@ -302,11 +307,13 @@ dataset split, `hf:NAME[:CONFIG]:SPLIT[@REVISION]` (for example
 report, a Hub source has `uri` `hf://datasets/NAME`, and its digest is the
 SHA-256 of the records read (one canonical JSON line `{"id", "index", "text"}`
 per record), so pin `@REVISION` for a reproducible digest. Reading is fail-closed: a malformed line
-or a missing field is an error (exit 2) that names the file and line, and with
-`--out` an `error` report is written.
+(in CSV also a row with more cells than the header) or a missing field is an error
+(exit 2) that names the file and line, and with `--out` an `error` report is written.
+So is a target, or training data as a whole, without a single record.
 
 **Methods.** Text is normalized first (Unicode NFKC, lowercase, `\w+` tokens),
-so case, punctuation and spacing do not hide a copy.
+so case, punctuation and spacing do not hide a copy. Combining marks (for example
+Hindi vowel signs and Thai tone marks) are part of the word.
 
 - `exact`: the normalized texts are equal.
 - `ngram`: the record shares a word 13-gram with a training record. This is the
@@ -339,11 +346,11 @@ toolkit-mmqa dedup --input train.jsonl --field text --near-dup \
 | `--near-dup` | off | Also find near-duplicates (MinHash, character trigrams) |
 | `--near-dup-threshold` | `0.8` | Estimated Jaccard similarity for `--near-dup` |
 | `--fail-on` | none | `exact-duplicates`, `near-duplicates`: exit 1 when found |
-| `--write-deduped PATH` | none | Copy of the single JSONL or text input without removable records; kept lines are copied byte for byte |
+| `--write-deduped PATH` | none | Copy of the single JSONL or text input without removable records; kept lines are copied byte for byte. Must be a different file from the input |
 
 Two records are exact duplicates when their normalized texts are equal (NFKC,
-lowercase, `\w+` tokens). Duplicates are grouped transitively (exact and near
-groups are merged) and the first record of each group, in input order, is kept;
+lowercase, `\w+` tokens with combining marks). Duplicates are grouped transitively
+(exact and near groups are merged) and the first record of each group, in input order, is kept;
 the others are listed as `removable`. Records with no word characters are
 counted as `empty_record_count` and never grouped. All records are held in
 memory.
@@ -422,7 +429,7 @@ subject digest, so the report attests to exactly which files were checked.
 
 | Kind | Summary fields |
 |---|---|
-| `mmqa.scan` | `file_count`, `total_bytes`, `duplicate_group_count`, `duplicate_file_count`, `unique_content_count`, `skipped_files`, `near_duplicate_group_count` (with `--near-dup-text`), `image_count`, `image_near_duplicate_group_count`, `audio_count`, `audio_unsupported_count`, `audio_total_seconds` (with `--audio-checks`), `corrupt_media_count` (with either), `fail_on`, `failed_checks` |
+| `mmqa.scan` | `file_count`, `total_bytes`, `duplicate_group_count`, `duplicate_file_count`, `unique_content_count`, `skipped_files`, `near_duplicate_group_count` (with `--near-dup-text`), `image_count`, `image_near_duplicate_group_count`, `audio_count`, `audio_unsupported_count`, `audio_total_seconds` (with `--audio-checks`), `corrupt_media_count` (with either), `fail_on`, `failed_checks`, `error` (when `--fail-on` could not be decided) |
 | `mmqa.report` | `file_count`, `total_bytes`, `avg_file_size`, `duplicate_group_count`, `duplicate_file_count`, `unique_file_count`, `unique_content_count`, `largest_group_size` |
 | `mmqa.contamination` | `train_record_count`, `eval_record_count`, `contaminated_count`, `contaminated_fraction` (per target), `max_contamination`, `failed_targets`, `methods` |
 | `mmqa.dedup` | `record_count`, `exact_duplicate_group_count`, `exact_duplicate_count`, `near_duplicate_group_count` (with `--near-dup`), `removable_count`, `kept_count`, `empty_record_count`, `fail_on`, `failed_checks` |
@@ -438,11 +445,11 @@ For `report` and `diff` the subject is the (newer) scan's dataset and
 | `file_count`, `total_bytes` | Files hashed and their total size |
 | `duplicates` | Groups (2+ paths) of byte-identical files, largest group first |
 | `files` | Per-file manifest: relative path to `{sha256, size}` |
-| `skipped_count`, `skipped_oversized`, `skipped_symlinks` | Files not hashed (I/O error, over `--max-file-size`, symlink) |
+| `skipped_count`, `skipped_oversized`, `skipped_symlinks` | Files not hashed (I/O error, over `--max-file-size`, symlink). A directory that cannot be listed, or a symlinked one not followed, counts as one |
 | `metadata` | Tool version, scanned root, UTC timestamp, filters used |
 | `images` | Only with `--image-checks`: `checked_count`, `decoded_count`, `corrupt` (`path`, `error`), `resolution` (min / median / max width and height), `max_distance`, `near_duplicate_groups`, `near_duplicate_pairs` (`a`, `b`, `distance`), and per-image `hashes` (`width`, `height`, `mode`, `phash`, `dhash`) |
 | `audio` | Only with `--audio-checks`: `checked_count`, `decoded_count`, `corrupt` (`path`, `error`), `unsupported` (`path`, `reason`), `duration` (total / min / median / max seconds), `sample_rates` and `channels` histograms, and per-file `files` (`duration`, `frames`, `sample_rate`, `channels`) |
-| `near_duplicates` | Only with `--near-dup-text`: threshold, number of text files, skipped non-text paths, groups, and pairwise similarity scores (keyed `"a|b"`) |
+| `near_duplicates` | Only with `--near-dup-text`: threshold, number of text files, skipped non-text paths, unreadable paths, groups, and pairwise similarity scores (keyed `"a|b"`) |
 
 With `--format legacy-json` the scan prints this `details` object on its own
 (plus an embedded `signature` with `--sign`).

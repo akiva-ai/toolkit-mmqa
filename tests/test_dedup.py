@@ -55,6 +55,18 @@ def test_empty_records_are_counted_not_grouped() -> None:
     assert result.exact_groups == []
 
 
+def test_records_without_words_are_not_near_duplicates_either() -> None:
+    result = dedup_records([_src("d", "!!!", "!!!", "👍👍👍", "👍👍👍")], near_duplicates=True)
+    assert result.empty_count == 4
+    assert result.near_groups == []
+    assert result.removable == []
+
+
+def test_hindi_records_differing_in_vowel_signs_are_kept() -> None:
+    result = dedup_records([_src("d", "मेरा बेटा", "मेरी बेटी", "मेरा बेटा!")])
+    assert [r["index"] for r in result.removable] == [2]
+
+
 def _jaccard(a: str, b: str) -> float:
     sa, sb = set(_ngrams(a)), set(_ngrams(b))
     return len(sa & sb) / len(sa | sb)
@@ -152,3 +164,25 @@ def test_cli_dedup_write_deduped_rejects_csv(tmp_path: Path) -> None:
     p = tmp_path / "d.csv"
     p.write_text("text\na\na\n", encoding="utf-8")
     assert main(["dedup", "--input", str(p), "--write-deduped", str(tmp_path / "o.csv")]) == 2
+
+
+@pytest.mark.parametrize("alias", ["same path", "hard link"])
+def test_cli_dedup_refuses_to_write_over_its_input(tmp_path: Path, alias: str) -> None:
+    data = _jsonl(tmp_path / "data.jsonl", ["a", "a", "b"])
+    before = data.read_bytes()
+    target = data
+    if alias == "hard link":
+        target = tmp_path / "alias.jsonl"
+        target.hardlink_to(data)
+    assert main(["dedup", "--input", str(data), "--write-deduped", str(target)]) == 2
+    assert data.read_bytes() == before
+
+
+def test_cli_dedup_copy_drops_the_right_records_after_a_lone_cr(tmp_path: Path) -> None:
+    # Records are read with universal newlines, so a lone CR ends a record. The
+    # copy must count records the same way or it drops the wrong ones.
+    data = tmp_path / "d.txt"
+    data.write_bytes(b"alpha\rbeta\nbeta\r\ngamma\n\r\ndelta")
+    clean = tmp_path / "clean.txt"
+    assert main(["dedup", "--input", str(data), "--write-deduped", str(clean)]) == 0
+    assert clean.read_bytes() == b"alpha\rbeta\ngamma\ndelta\n"

@@ -19,7 +19,7 @@ toolkit-mmqa/
     scanner.py         # Directory walk, SHA-256 per file, duplicate groups, per-file manifest
     hashing.py         # Streaming SHA-256 (1 MB chunks)
     reporting.py       # ReportSummary, DiffResult (file-level diff), load_scan_file
-    text_dedup.py      # MinHash (NumPy-vectorized when available) + LSH, load_text_files
+    text_dedup.py      # MinHash (NumPy-vectorized when available) + LSH, read_text_files
     signing.py         # Ed25519 sign/verify (optional `cryptography` dependency)
   tests/
     conftest.py              # Shared fixtures

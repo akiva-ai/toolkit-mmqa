@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from helpers import payload
 
 from toolkit_mmqa.cli import EXIT_CLI_ERROR, EXIT_SUCCESS, main
@@ -40,6 +41,27 @@ def test_scan_near_dup_text_finds_edited_copy(tmp_path: Path) -> None:
     assert nd["similarity_scores"]["a.txt|b.txt"] >= 0.8
     assert nd["text_file_count"] == 3
     assert nd["skipped_non_text"] == ["img.bin"]
+
+
+def test_gate_does_not_pass_a_file_it_could_not_read_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Hashed, then gone or locked before the text comparison.
+    real = Path.read_bytes
+
+    def read_bytes(path: Path) -> bytes:
+        if path.name == "b.txt":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    code, data = _scan(tmp_path, "--near-dup-text")
+    assert code == EXIT_SUCCESS
+    assert data["near_duplicates"]["unreadable"] == ["b.txt"]
+    assert data["near_duplicates"]["skipped_non_text"] == ["img.bin"]
+    (tmp_path / "gate").mkdir()
+    code, _ = _scan(tmp_path / "gate", "--near-dup-text", "--fail-on", "near-duplicates")
+    assert code == EXIT_CLI_ERROR
 
 
 def test_scan_near_dup_threshold_is_respected(tmp_path: Path) -> None:

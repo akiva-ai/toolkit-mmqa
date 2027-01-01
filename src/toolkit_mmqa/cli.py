@@ -15,6 +15,7 @@ from .contamination import (
     DEFAULT_MINHASH_THRESHOLD,
     DEFAULT_NGRAM_SIZE,
     METHODS,
+    NORMALIZATION,
     ContaminationResult,
     Target,
     check_contamination,
@@ -35,7 +36,7 @@ from .records import RecordError, parse_fields, write_without
 from .reporting import SCAN_KIND, diff_scans, generate_report, load_scan_file, scan_subject
 from .scanner import scan
 from .sources import parse_source
-from .text_dedup import find_near_duplicates, load_text_files
+from .text_dedup import find_near_duplicates, read_text_files
 
 logger = logging.getLogger(__name__)
 
@@ -223,13 +224,15 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     if "exact-duplicates" in fail_on and result.duplicates:
         failed.append("exact-duplicates")
 
+    unread_texts: list[str] = []
     if near_dup:
-        texts, skipped_non_text = load_text_files(root_path, result.files)
+        texts, skipped_non_text, unread_texts = read_text_files(root_path, result.files)
         nd = find_near_duplicates(texts, threshold=near_dup_threshold)
         details["near_duplicates"] = {
             "threshold": near_dup_threshold,
             "text_file_count": len(texts),
             "skipped_non_text": skipped_non_text,
+            "unreadable": unread_texts,
             "groups": nd.near_duplicate_groups,
             "similarity_scores": nd.similarity_scores,
         }
@@ -242,10 +245,12 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         )
 
     corrupt_count = 0
+    unhashed_images = 0
     if image_checks:
         images = check_images(root_path, result.files, max_distance=image_distance)
         details["images"] = images.to_json()
-        corrupt_count += len(images.corrupt)
+        unhashed_images = len(images.corrupt)
+        corrupt_count += unhashed_images
         summary["image_count"] = images.checked_count
         summary["image_near_duplicate_group_count"] = len(images.near_duplicate_groups)
         if "image-near-duplicates" in fail_on and images.near_duplicate_groups:
@@ -254,10 +259,12 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             f"Images: {images.checked_count} checked, {len(images.corrupt)} corrupt, "
             f"{len(images.near_duplicate_groups)} near-duplicate groups"
         )
+    audio_unsupported = 0
     if audio_checks:
         audio = check_audio(root_path, result.files)
         details["audio"] = audio.to_json()
         corrupt_count += len(audio.corrupt)
+        audio_unsupported = len(audio.unsupported)
         summary["audio_count"] = audio.checked_count
         summary["audio_unsupported_count"] = len(audio.unsupported)
         summary["audio_total_seconds"] = details["audio"]["duration"].get("total_seconds", 0.0)
@@ -272,7 +279,23 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     summary["fail_on"] = fail_on
     summary["failed_checks"] = sorted(failed)
-    verdict = VERDICT_FAIL if failed else VERDICT_PASS
+    verdict, exit_code = (
+        (VERDICT_FAIL, EXIT_GATE_FAILED) if failed else (VERDICT_PASS, EXIT_SUCCESS)
+    )
+    # A gate passes only if it saw everything it was asked to judge.
+    unchecked = []
+    if fail_on and result.skipped_count:
+        unchecked.append(f"{result.skipped_count} files or directories could not be read")
+    if "near-duplicates" in fail_on and unread_texts:
+        unchecked.append(f"{len(unread_texts)} files could not be read for the text comparison")
+    if "image-near-duplicates" in fail_on and unhashed_images:
+        unchecked.append(f"{unhashed_images} corrupt images could not be compared")
+    if "corrupt-media" in fail_on and audio_unsupported:
+        unchecked.append(f"{audio_unsupported} audio files need the [audio] extra to be decoded")
+    if unchecked and not failed:
+        verdict, exit_code = VERDICT_ERROR, EXIT_CLI_ERROR
+        summary["error"] = "--fail-on could not be decided: " + "; ".join(unchecked)
+        logger.error(summary["error"])
     envelope = build_envelope(
         kind=SCAN_KIND,
         subject=[
@@ -282,7 +305,7 @@ def _cmd_scan(args: argparse.Namespace) -> int:
             }
         ],
         verdict=verdict,
-        exit_code=EXIT_GATE_FAILED if failed else EXIT_SUCCESS,
+        exit_code=exit_code,
         summary=summary,
         details=details,
     )
@@ -465,6 +488,18 @@ def _cmd_contamination(args: argparse.Namespace) -> int:
             args, kind=CONTAMINATION_KIND, subject=subject(), inputs=inputs(), error=str(e)
         )
 
+    empty = [t["name"] for t in result.targets if not t["record_count"]]
+    if not any(result.train_record_count.values()):
+        empty += list(result.train_record_count)
+    if empty:
+        return _error_report(
+            args,
+            kind=CONTAMINATION_KIND,
+            subject=subject(),
+            inputs=inputs(),
+            error=f"nothing to compare: no records in {', '.join(empty)}",
+        )
+
     failed = result.failed_targets(args.max_contamination)
     eval_count = sum(t["record_count"] for t in result.targets)
     contaminated = sum(t["contaminated_count"] for t in result.targets)
@@ -551,7 +586,7 @@ def _cmd_dedup(args: argparse.Namespace) -> int:
     details: dict[str, Any] = {
         "parameters": {
             "fields": list(fields),
-            "normalization": "NFKC, lowercase, \\w+ tokens",
+            "normalization": NORMALIZATION,
             "near_duplicates": bool(args.near_dup),
         },
         "exact_groups": result.exact_groups,
