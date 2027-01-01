@@ -26,10 +26,13 @@ References:
 from __future__ import annotations
 
 import hashlib
+import logging
 import struct
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 # Large Mersenne prime used as the modulus in the universal hash family.
 # 2^61 - 1 is prime and large enough to avoid collision issues with
@@ -382,6 +385,14 @@ def find_near_duplicates(
 
 
 def load_text_files(root: Path, rel_paths: Iterable[str]) -> tuple[dict[str, str], list[str]]:
+    """Like :func:`read_text_files`, with unreadable files among the skipped ones."""
+    texts, skipped, unreadable = read_text_files(root, rel_paths)
+    return texts, sorted(skipped + unreadable)
+
+
+def read_text_files(
+    root: Path, rel_paths: Iterable[str]
+) -> tuple[dict[str, str], list[str], list[str]]:
     """Read files under *root* that look like UTF-8 text.
 
     A file is treated as text when it contains no NUL byte and decodes as
@@ -395,16 +406,18 @@ def load_text_files(root: Path, rel_paths: Iterable[str]) -> tuple[dict[str, str
             result's ``files`` manifest).
 
     Returns:
-        ``(texts, skipped)``: a ``{rel_path: text}`` mapping and the sorted
-        list of paths skipped as non-text or unreadable.
+        ``(texts, skipped, unreadable)``: a ``{rel_path: text}`` mapping, the
+        sorted paths skipped as non-text, and those that could not be read.
     """
     texts: dict[str, str] = {}
     skipped: list[str] = []
+    unreadable: list[str] = []
     for rel in rel_paths:
         try:
             data = (root / rel).read_bytes()
-        except OSError:
-            skipped.append(rel)
+        except OSError as e:
+            logger.warning(f"Could not read {rel}: {e}")
+            unreadable.append(rel)
             continue
         if b"\x00" in data:
             skipped.append(rel)
@@ -413,4 +426,4 @@ def load_text_files(root: Path, rel_paths: Iterable[str]) -> tuple[dict[str, str
             texts[rel] = data.decode("utf-8")
         except UnicodeDecodeError:
             skipped.append(rel)
-    return texts, sorted(skipped)
+    return texts, sorted(skipped), sorted(unreadable)

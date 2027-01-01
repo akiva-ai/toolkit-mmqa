@@ -36,7 +36,7 @@ from .records import RecordError, parse_fields, write_without
 from .reporting import SCAN_KIND, diff_scans, generate_report, load_scan_file, scan_subject
 from .scanner import scan
 from .sources import parse_source
-from .text_dedup import find_near_duplicates, load_text_files
+from .text_dedup import find_near_duplicates, read_text_files
 
 logger = logging.getLogger(__name__)
 
@@ -224,13 +224,15 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     if "exact-duplicates" in fail_on and result.duplicates:
         failed.append("exact-duplicates")
 
+    unread_texts: list[str] = []
     if near_dup:
-        texts, skipped_non_text = load_text_files(root_path, result.files)
+        texts, skipped_non_text, unread_texts = read_text_files(root_path, result.files)
         nd = find_near_duplicates(texts, threshold=near_dup_threshold)
         details["near_duplicates"] = {
             "threshold": near_dup_threshold,
             "text_file_count": len(texts),
             "skipped_non_text": skipped_non_text,
+            "unreadable": unread_texts,
             "groups": nd.near_duplicate_groups,
             "similarity_scores": nd.similarity_scores,
         }
@@ -243,10 +245,12 @@ def _cmd_scan(args: argparse.Namespace) -> int:
         )
 
     corrupt_count = 0
+    unhashed_images = 0
     if image_checks:
         images = check_images(root_path, result.files, max_distance=image_distance)
         details["images"] = images.to_json()
-        corrupt_count += len(images.corrupt)
+        unhashed_images = len(images.corrupt)
+        corrupt_count += unhashed_images
         summary["image_count"] = images.checked_count
         summary["image_near_duplicate_group_count"] = len(images.near_duplicate_groups)
         if "image-near-duplicates" in fail_on and images.near_duplicate_groups:
@@ -282,6 +286,10 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     unchecked = []
     if fail_on and result.skipped_count:
         unchecked.append(f"{result.skipped_count} files or directories could not be read")
+    if "near-duplicates" in fail_on and unread_texts:
+        unchecked.append(f"{len(unread_texts)} files could not be read for the text comparison")
+    if "image-near-duplicates" in fail_on and unhashed_images:
+        unchecked.append(f"{unhashed_images} corrupt images could not be compared")
     if "corrupt-media" in fail_on and audio_unsupported:
         unchecked.append(f"{audio_unsupported} audio files need the [audio] extra to be decoded")
     if unchecked and not failed:

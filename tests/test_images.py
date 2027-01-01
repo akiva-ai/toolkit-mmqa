@@ -145,6 +145,25 @@ def test_damage_after_the_first_frame_is_corrupt(tmp_path: Path, ext: str) -> No
         assert result.hashes[whole.name]["phash"] == phash_hex(first)
 
 
+def test_cli_near_duplicate_gate_does_not_pass_images_it_could_not_compare(tmp_path: Path) -> None:
+    root = tmp_path / "ds"
+    root.mkdir()
+    _picture(1).save(root / "a.png")
+    out = tmp_path / "scan.json"
+    args = ["scan", "--root", str(root), "--image-checks", "--out", str(out)]
+    gate = ["--fail-on", "image-near-duplicates"]
+    assert main([*args, *gate]) == 0
+
+    (root / "cut.png").write_bytes((root / "a.png").read_bytes()[:-200])
+    assert main([*args, *gate]) == 2
+    summary = json.loads(out.read_bytes())["predicate"]["summary"]
+    assert "1 corrupt images could not be compared" in summary["error"]
+    assert main(args) == 0
+    # Near-duplicates among the other images are still a failure.
+    _picture(1).save(root / "b.png")
+    assert main([*args, *gate]) == 1
+
+
 def test_cli_scan_image_checks_and_gate(tmp_path: Path) -> None:
     root = _dataset(tmp_path / "ds")
     out = tmp_path / "scan.json"

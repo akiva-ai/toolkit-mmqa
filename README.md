@@ -221,15 +221,15 @@ Recursively hashes every file under `--root` and groups byte-identical files.
 | `--image-hash-distance` | `8` | Maximum pHash Hamming distance (of 64 bits) for two images to be near-duplicates |
 
 With `--fail-on`, files that could not be checked are not a pass. When no listed
-check failed but a file or directory could not be read, or `corrupt-media` met audio
-that needs the `[audio]` extra, the verdict is `error` (exit 2) and
-`summary.error` says why. Use `--extensions` to leave file types out on purpose.
+check failed but a file or directory could not be read, `image-near-duplicates` met a
+corrupt image (it has no hash to compare), or `corrupt-media` met audio that needs the
+`[audio]` extra, the verdict is `error` (exit 2) and `summary.error` says why. Use `--extensions` to leave file types out on purpose.
 
 **Near-duplicate text.** With `--near-dup-text`, every hashed file that is UTF-8
 text (no NUL byte, strict decode) is shingled into character trigrams and
 compared with 128-permutation MinHash. The similarity is an estimate of the
 Jaccard similarity of the trigram sets. Files that are not text are listed in
-`skipped_non_text`. Pairs are found with LSH banding. The band layout is chosen
+`skipped_non_text`, and files that could no longer be read in `unreadable`. Pairs are found with LSH banding. The band layout is chosen
 so that every pair whose estimate reaches the threshold is always compared, so
 LSH gives the same result as comparing all pairs. All text files are loaded
 into memory; use `--extensions` and `--max-file-size` to bound large datasets.
@@ -449,7 +449,7 @@ For `report` and `diff` the subject is the (newer) scan's dataset and
 | `metadata` | Tool version, scanned root, UTC timestamp, filters used |
 | `images` | Only with `--image-checks`: `checked_count`, `decoded_count`, `corrupt` (`path`, `error`), `resolution` (min / median / max width and height), `max_distance`, `near_duplicate_groups`, `near_duplicate_pairs` (`a`, `b`, `distance`), and per-image `hashes` (`width`, `height`, `mode`, `phash`, `dhash`) |
 | `audio` | Only with `--audio-checks`: `checked_count`, `decoded_count`, `corrupt` (`path`, `error`), `unsupported` (`path`, `reason`), `duration` (total / min / median / max seconds), `sample_rates` and `channels` histograms, and per-file `files` (`duration`, `frames`, `sample_rate`, `channels`) |
-| `near_duplicates` | Only with `--near-dup-text`: threshold, number of text files, skipped non-text paths, groups, and pairwise similarity scores (keyed `"a|b"`) |
+| `near_duplicates` | Only with `--near-dup-text`: threshold, number of text files, skipped non-text paths, unreadable paths, groups, and pairwise similarity scores (keyed `"a|b"`) |
 
 With `--format legacy-json` the scan prints this `details` object on its own
 (plus an embedded `signature` with `--sign`).
