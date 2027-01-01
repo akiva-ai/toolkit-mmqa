@@ -18,6 +18,11 @@ All notable changes to toolkit-mmqa are documented in this file.
   these scripts change; ASCII, precomposed Latin, Cyrillic and CJK text does not.
 - `dedup --near-dup` grouped and removed records with no word characters (only
   punctuation or emoji), which are documented as never grouped.
+- CSV rows that do not fit the header were read as cut-off or empty text, so
+  `contamination` could pass on data it had not compared. Extra cells (usually an
+  unquoted comma), rows too short for a requested field and broken quoting are now
+  errors with file and line.
+- CSV cells over 131,072 characters no longer stop the run with a traceback (exit 3).
 
 ## [1.0.0] - 2026-09-26
 

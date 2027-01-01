@@ -9,7 +9,8 @@ Supported inputs:
 
 * ``.jsonl`` / ``.ndjson``: one JSON object (or string) per line.
 * ``.json``: a JSON array of objects or strings.
-* ``.csv``: header row, one record per row.
+* ``.csv``: header row, one record per row. A row with text beyond the header's
+  columns, or too short to hold a requested field, is malformed.
 * ``.txt`` and anything else: one record per non-empty line.
 """
 
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_FIELDS = ("text",)
+_CSV_FIELD_LIMIT = 2**31 - 1  # largest value the csv module accepts on every platform
 
 
 class RecordError(ValueError):
@@ -78,6 +80,15 @@ def _record_from(
     return Record(index=index, text="\n".join(parts), id=rid)
 
 
+def _csv_cells(row: dict[Any, Any], where: str) -> dict[Any, Any]:
+    """Cells present in a ``DictReader`` row; cells beyond the header are an error."""
+    if any(row.pop(None, None) or []):
+        raise RecordError(
+            f"{where}: more cells than the header has columns (an unquoted comma in the text?)"
+        )
+    return {column: cell for column, cell in row.items() if cell is not None}
+
+
 def iter_records(
     path: Path,
     *,
@@ -117,11 +128,24 @@ def iter_records(
             where = f"{path.name}[{index}]"
             yield _record_from(obj, index=index, fields=fields, id_field=id_field, where=where)
     elif suffix == ".csv":
+        # The csv module rejects cells over 128 KB by default; documents can be longer.
+        csv.field_size_limit(max(csv.field_size_limit(), _CSV_FIELD_LIMIT))
         with path.open(encoding="utf-8-sig", newline="") as f:
-            reader = csv.DictReader(f)
-            for index, row in enumerate(reader):
-                where = f"{path.name}:{index + 2}"
-                yield _record_from(row, index=index, fields=fields, id_field=id_field, where=where)
+            reader = csv.DictReader(f, strict=True)
+            try:
+                for index, row in enumerate(reader):
+                    where = f"{path.name}:{reader.line_num}"
+                    yield _record_from(
+                        _csv_cells(row, where),
+                        index=index,
+                        fields=fields,
+                        id_field=id_field,
+                        where=where,
+                    )
+            except csv.Error as e:
+                # line_num is still the end of the last good row.
+                where = f"{path.name}:{reader.line_num + 1}"
+                raise RecordError(f"{where}: invalid CSV ({e})") from e
     else:
         with path.open(encoding="utf-8-sig") as f:
             index = 0
