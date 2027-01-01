@@ -167,12 +167,14 @@ def write_without(path: Path, drop: set[int], out: Path) -> int:
     index = 0
     out.parent.mkdir(parents=True, exist_ok=True)
     with path.open("rb") as src, out.open("wb") as dst:
-        for line in src:
+        # iter_records reads with universal newlines, where a lone CR also ends a
+        # line; bytes.splitlines breaks on exactly the same three endings.
+        for line in (part for raw in src for part in raw.splitlines(keepends=True)):
             # Same blank-line rule as iter_records (str.strip, BOM ignored).
-            if not line.decode("utf-8", errors="replace").lstrip("﻿").strip():
+            if not line.decode("utf-8", errors="replace").lstrip("\ufeff").strip():
                 continue
             if index not in drop:
-                dst.write(line if line.endswith(b"\n") else line + b"\n")
+                dst.write(line if line.endswith((b"\n", b"\r")) else line + b"\n")
                 written += 1
             index += 1
     return written

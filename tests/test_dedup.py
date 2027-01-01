@@ -164,3 +164,13 @@ def test_cli_dedup_refuses_to_write_over_its_input(tmp_path: Path, alias: str) -
         target.hardlink_to(data)
     assert main(["dedup", "--input", str(data), "--write-deduped", str(target)]) == 2
     assert data.read_bytes() == before
+
+
+def test_cli_dedup_copy_drops_the_right_records_after_a_lone_cr(tmp_path: Path) -> None:
+    # Records are read with universal newlines, so a lone CR ends a record. The
+    # copy must count records the same way or it drops the wrong ones.
+    data = tmp_path / "d.txt"
+    data.write_bytes(b"alpha\rbeta\nbeta\r\ngamma\n\r\ndelta")
+    clean = tmp_path / "clean.txt"
+    assert main(["dedup", "--input", str(data), "--write-deduped", str(clean)]) == 0
+    assert clean.read_bytes() == b"alpha\rbeta\ngamma\ndelta\n"
