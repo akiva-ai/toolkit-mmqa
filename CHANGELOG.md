@@ -2,6 +2,14 @@
 
 All notable changes to toolkit-mmqa are documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- `dedup --write-deduped` with the input file itself as the target (also through a
+  hard or symbolic link) erased the dataset and reported `pass`. It now exits 2 and
+  leaves the file alone; write to a new file instead.
+
 ## [1.0.0] - 2026-09-26
 
 First release on PyPI (published 2026-10-02): `pip install toolkit-mmqa`.

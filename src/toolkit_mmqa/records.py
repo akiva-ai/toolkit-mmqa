@@ -154,12 +154,15 @@ def write_without(path: Path, drop: set[int], out: Path) -> int:
         The number of records written.
 
     Raises:
-        ValueError: For JSON arrays, CSV or other formats.
+        ValueError: For JSON arrays, CSV or other formats, or when *out* is
+            *path* itself (opening it for writing would erase the input).
     """
     if path.suffix.lower() in (".json", ".csv"):
         raise ValueError(
             f"writing a deduplicated copy supports JSONL and text files, not {path.suffix}"
         )
+    if out.exists() and out.samefile(path):
+        raise ValueError(f"the deduplicated copy would overwrite its input: {path}")
     written = 0
     index = 0
     out.parent.mkdir(parents=True, exist_ok=True)

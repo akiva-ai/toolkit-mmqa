@@ -152,3 +152,15 @@ def test_cli_dedup_write_deduped_rejects_csv(tmp_path: Path) -> None:
     p = tmp_path / "d.csv"
     p.write_text("text\na\na\n", encoding="utf-8")
     assert main(["dedup", "--input", str(p), "--write-deduped", str(tmp_path / "o.csv")]) == 2
+
+
+@pytest.mark.parametrize("alias", ["same path", "hard link"])
+def test_cli_dedup_refuses_to_write_over_its_input(tmp_path: Path, alias: str) -> None:
+    data = _jsonl(tmp_path / "data.jsonl", ["a", "a", "b"])
+    before = data.read_bytes()
+    target = data
+    if alias == "hard link":
+        target = tmp_path / "alias.jsonl"
+        target.hardlink_to(data)
+    assert main(["dedup", "--input", str(data), "--write-deduped", str(target)]) == 2
+    assert data.read_bytes() == before

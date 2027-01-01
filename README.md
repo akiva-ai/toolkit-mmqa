@@ -339,7 +339,7 @@ toolkit-mmqa dedup --input train.jsonl --field text --near-dup \
 | `--near-dup` | off | Also find near-duplicates (MinHash, character trigrams) |
 | `--near-dup-threshold` | `0.8` | Estimated Jaccard similarity for `--near-dup` |
 | `--fail-on` | none | `exact-duplicates`, `near-duplicates`: exit 1 when found |
-| `--write-deduped PATH` | none | Copy of the single JSONL or text input without removable records; kept lines are copied byte for byte |
+| `--write-deduped PATH` | none | Copy of the single JSONL or text input without removable records; kept lines are copied byte for byte. Must be a different file from the input |
 
 Two records are exact duplicates when their normalized texts are equal (NFKC,
 lowercase, `\w+` tokens). Duplicates are grouped transitively (exact and near
