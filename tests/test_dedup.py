@@ -55,6 +55,11 @@ def test_empty_records_are_counted_not_grouped() -> None:
     assert result.exact_groups == []
 
 
+def test_hindi_records_differing_in_vowel_signs_are_kept() -> None:
+    result = dedup_records([_src("d", "मेरा बेटा", "मेरी बेटी", "मेरा बेटा!")])
+    assert [r["index"] for r in result.removable] == [2]
+
+
 def _jaccard(a: str, b: str) -> float:
     sa, sb = set(_ngrams(a)), set(_ngrams(b))
     return len(sa & sb) / len(sa | sb)

@@ -306,7 +306,8 @@ or a missing field is an error (exit 2) that names the file and line, and with
 `--out` an `error` report is written.
 
 **Methods.** Text is normalized first (Unicode NFKC, lowercase, `\w+` tokens),
-so case, punctuation and spacing do not hide a copy.
+so case, punctuation and spacing do not hide a copy. Combining marks (for example
+Hindi vowel signs and Thai tone marks) are part of the word.
 
 - `exact`: the normalized texts are equal.
 - `ngram`: the record shares a word 13-gram with a training record. This is the
@@ -342,8 +343,8 @@ toolkit-mmqa dedup --input train.jsonl --field text --near-dup \
 | `--write-deduped PATH` | none | Copy of the single JSONL or text input without removable records; kept lines are copied byte for byte. Must be a different file from the input |
 
 Two records are exact duplicates when their normalized texts are equal (NFKC,
-lowercase, `\w+` tokens). Duplicates are grouped transitively (exact and near
-groups are merged) and the first record of each group, in input order, is kept;
+lowercase, `\w+` tokens with combining marks). Duplicates are grouped transitively
+(exact and near groups are merged) and the first record of each group, in input order, is kept;
 the others are listed as `removable`. Records with no word characters are
 counted as `empty_record_count` and never grouped. All records are held in
 memory.

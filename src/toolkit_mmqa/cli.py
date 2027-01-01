@@ -15,6 +15,7 @@ from .contamination import (
     DEFAULT_MINHASH_THRESHOLD,
     DEFAULT_NGRAM_SIZE,
     METHODS,
+    NORMALIZATION,
     ContaminationResult,
     Target,
     check_contamination,
@@ -551,7 +552,7 @@ def _cmd_dedup(args: argparse.Namespace) -> int:
     details: dict[str, Any] = {
         "parameters": {
             "fields": list(fields),
-            "normalization": "NFKC, lowercase, \\w+ tokens",
+            "normalization": NORMALIZATION,
             "near_duplicates": bool(args.near_dup),
         },
         "exact_groups": result.exact_groups,

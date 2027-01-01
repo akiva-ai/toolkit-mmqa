@@ -11,6 +11,11 @@ All notable changes to toolkit-mmqa are documented in this file.
   leaves the file alone; write to a new file instead.
 - `dedup --write-deduped` counted records differently from the analysis when a line
   held a lone carriage return, so the copy lost unique records and kept duplicates.
+- Normalization dropped combining marks, which spell vowels and tones in Hindi,
+  Bengali, Tamil, Thai and other scripts. Different records compared equal:
+  `dedup` removed them, `contamination` reported false exact matches and counted
+  letters instead of words in its n-grams. Marks now stay in the word. Results for
+  these scripts change; ASCII, precomposed Latin, Cyrillic and CJK text does not.
 
 ## [1.0.0] - 2026-09-26
 

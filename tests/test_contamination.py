@@ -56,6 +56,24 @@ def test_normalize_tokens_ignores_case_punctuation_and_width() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("मेरा बेटा", "मेरी बेटी"),  # Hindi "my son" / "my daughter": vowel signs differ
+        ("ไก่", "ไก"),  # Thai tone mark
+        ("কলা", "কলি"),  # Bengali vowel signs
+    ],
+)
+def test_normalize_tokens_keeps_combining_marks(a: str, b: str) -> None:
+    assert normalize_tokens(a) != normalize_tokens(b)
+    # One token per written word, not one per consonant.
+    assert len(normalize_tokens(a)) == len(a.split())
+
+
+def test_normalize_tokens_ignores_emoji_variation_selectors() -> None:
+    assert normalize_tokens("2\ufe0f apples \u2764\ufe0f") == ["2", "apples"]
+
+
 def test_record_ngrams_long_short_and_too_short() -> None:
     toks = [str(i) for i in range(15)]
     grams, n = record_ngrams(toks, 13, 8)

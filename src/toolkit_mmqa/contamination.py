@@ -6,7 +6,9 @@ method matches it against any training record:
 ``exact``
     The normalized texts are equal. Normalization: Unicode NFKC, lowercase,
     keep only word characters (``\\w+`` tokens) joined by single spaces. So
-    case, punctuation and whitespace differences do not hide a copy.
+    case, punctuation and whitespace differences do not hide a copy. Combining
+    marks stay in their word: in Hindi, Thai and other scripts they spell vowels
+    and tones, so dropping them would make different words equal.
 
 ``ngram``
     The record shares word n-grams with the training data. Following the GPT-3
@@ -36,6 +38,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from .records import Record
@@ -47,13 +50,30 @@ DEFAULT_NGRAM_SIZE = 13
 DEFAULT_MIN_NGRAM_SIZE = 8
 DEFAULT_MINHASH_THRESHOLD = 0.8
 PREVIEW_CHARS = 160
+NORMALIZATION = "NFKC, lowercase, \\w+ tokens with combining marks"
 
-_TOKEN_RE = re.compile(r"\w+")
+_ASCII_TOKEN_RE = re.compile(r"\w+")
+
+
+@lru_cache(maxsize=1)
+def _token_re() -> re.Pattern[str]:
+    """``\\w+`` that also keeps combining marks (Unicode categories Mn and Mc).
+
+    Python's ``\\w`` leaves combining marks out. Variation selectors only pick a
+    glyph (text or emoji style), so they stay out.
+    """
+    marks = "".join(
+        chr(c)
+        for c in range(0x300, 0x20000)  # the only marks above are variation selectors
+        if unicodedata.category(chr(c)) in ("Mn", "Mc") and not 0xFE00 <= c <= 0xFE0F
+    )
+    return re.compile(rf"\w+(?:[{marks}]+\w*)*")
 
 
 def normalize_tokens(text: str) -> list[str]:
-    """Tokens used by the exact and n-gram methods (NFKC, lowercase, ``\\w+``)."""
-    return _TOKEN_RE.findall(unicodedata.normalize("NFKC", text).lower())
+    """Tokens used by the exact and n-gram methods (NFKC, lowercase, ``\\w+`` with marks)."""
+    text = unicodedata.normalize("NFKC", text).lower()
+    return (_ASCII_TOKEN_RE if text.isascii() else _token_re()).findall(text)
 
 
 def record_ngrams(
@@ -307,6 +327,6 @@ def check_contamination(
             "ngram_threshold": ngram_threshold,
             "minhash_threshold": minhash_threshold,
             "num_perm": num_perm,
-            "normalization": "NFKC, lowercase, \\w+ tokens",
+            "normalization": NORMALIZATION,
         },
     )

@@ -1,8 +1,8 @@
 """Record-level deduplication for text datasets (JSONL, JSON, CSV, text).
 
 Two records are *exact duplicates* when their normalized texts are equal
-(Unicode NFKC, lowercase, ``\\w+`` tokens joined by single spaces; the same
-normalization as the contamination check). Two records are *near-duplicates*
+(Unicode NFKC, lowercase, ``\\w+`` tokens with combining marks, joined by single
+spaces; the same normalization as the contamination check). Two records are *near-duplicates*
 when the MinHash estimate of the Jaccard similarity of their character-trigram
 sets is at least the threshold (see :mod:`toolkit_mmqa.text_dedup`).
 
