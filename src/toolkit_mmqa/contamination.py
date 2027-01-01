@@ -136,7 +136,12 @@ class ContaminationResult:
 
     def failed_targets(self, max_contamination: float) -> list[str]:
         """Names of targets whose contaminated fraction exceeds the limit."""
-        return [t["name"] for t in self.targets if t["contaminated_fraction"] > max_contamination]
+        # Not from contaminated_fraction: that is rounded, and 1 in 3,000,000 reads as 0.
+        return [
+            t["name"]
+            for t in self.targets
+            if t["record_count"] and t["contaminated_count"] / t["record_count"] > max_contamination
+        ]
 
 
 def check_contamination(

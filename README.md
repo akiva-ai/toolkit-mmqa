@@ -304,6 +304,7 @@ SHA-256 of the records read (one canonical JSON line `{"id", "index", "text"}`
 per record), so pin `@REVISION` for a reproducible digest. Reading is fail-closed: a malformed line
 (in CSV also a row with more cells than the header) or a missing field is an error
 (exit 2) that names the file and line, and with `--out` an `error` report is written.
+So is a target, or training data as a whole, without a single record.
 
 **Methods.** Text is normalized first (Unicode NFKC, lowercase, `\w+` tokens),
 so case, punctuation and spacing do not hide a copy. Combining marks (for example

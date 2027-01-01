@@ -23,6 +23,10 @@ All notable changes to toolkit-mmqa are documented in this file.
   unquoted comma), rows too short for a requested field and broken quoting are now
   errors with file and line.
 - CSV cells over 131,072 characters no longer stop the run with a traceback (exit 3).
+- `contamination` passed when a target or all training data held no records, for
+  example after a failed export. That is now an `error` (exit 2).
+- `contamination` compared the rounded fraction with `--max-contamination`, so one
+  contaminated record in more than two million passed the default limit of 0.
 
 ## [1.0.0] - 2026-09-26
 

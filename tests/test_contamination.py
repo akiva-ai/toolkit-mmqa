@@ -24,6 +24,7 @@ import pytest
 
 from toolkit_mmqa.cli import main
 from toolkit_mmqa.contamination import (
+    ContaminationResult,
     Target,
     check_contamination,
     normalize_tokens,
@@ -331,6 +332,36 @@ def test_cli_contamination_malformed_input_writes_error_report(tmp_path: Path) -
     assert report["predicate"]["verdict"] == "error"
     assert report["predicate"]["exit_code"] == 2
     assert "bad.jsonl:2" in report["predicate"]["details"]["error"]
+
+
+@pytest.mark.parametrize("empty", ["--train", "--eval"])
+def test_cli_contamination_with_nothing_to_compare_is_an_error(tmp_path: Path, empty: str) -> None:
+    train, test = _splits(tmp_path)
+    nothing = tmp_path / "nothing.csv"
+    nothing.write_text("question\n", encoding="utf-8")
+    sources = {"--train": train, "--eval": test, empty: nothing}
+    out = tmp_path / "c.json"
+    args = [str(a) for pair in sources.items() for a in pair]
+    assert main(["contamination", *args, "--field", "question", "--out", str(out)]) == 2
+    pred = json.loads(out.read_bytes())["predicate"]
+    assert pred["verdict"] == "error"
+    assert "nothing.csv" in pred["details"]["error"]
+
+
+def test_cli_contamination_accepts_one_empty_training_shard(tmp_path: Path) -> None:
+    train, test = _splits(tmp_path)
+    shard = tmp_path / "shard2.jsonl"
+    shard.write_text("", encoding="utf-8")
+    args = ["--train", str(train), "--train", str(shard), "--eval", str(test)]
+    assert main(["contamination", *args, "--field", "question"]) == 1
+
+
+def test_gate_compares_the_exact_fraction_not_the_rounded_one() -> None:
+    row = {"name": "t", "record_count": 3_000_000, "contaminated_count": 1}
+    row["contaminated_fraction"] = round(1 / 3_000_000, 6)  # 0.0 in the report
+    result = ContaminationResult(targets=[row], records=[], train_record_count={}, parameters={})
+    assert result.failed_targets(0.0) == ["t"]
+    assert result.failed_targets(0.01) == []
 
 
 def test_cli_contamination_missing_field_is_an_error(tmp_path: Path) -> None:

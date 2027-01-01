@@ -466,6 +466,18 @@ def _cmd_contamination(args: argparse.Namespace) -> int:
             args, kind=CONTAMINATION_KIND, subject=subject(), inputs=inputs(), error=str(e)
         )
 
+    empty = [t["name"] for t in result.targets if not t["record_count"]]
+    if not any(result.train_record_count.values()):
+        empty += list(result.train_record_count)
+    if empty:
+        return _error_report(
+            args,
+            kind=CONTAMINATION_KIND,
+            subject=subject(),
+            inputs=inputs(),
+            error=f"nothing to compare: no records in {', '.join(empty)}",
+        )
+
     failed = result.failed_targets(args.max_contamination)
     eval_count = sum(t["record_count"] for t in result.targets)
     contaminated = sum(t["contaminated_count"] for t in result.targets)
