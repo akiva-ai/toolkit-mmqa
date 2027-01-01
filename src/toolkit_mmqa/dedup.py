@@ -80,12 +80,12 @@ def dedup_records(
     keys = [f"{i:012d}" for i in range(len(order))]  # position keys keep input order
 
     by_text: dict[str, list[int]] = {}
-    empty = 0
+    with_words: list[int] = []
     for pos, (_, rec) in enumerate(order):
         tokens = normalize_tokens(rec.text)
         if not tokens:
-            empty += 1
             continue
+        with_words.append(pos)
         by_text.setdefault(" ".join(tokens), []).append(pos)
     exact_pos = [g for g in by_text.values() if len(g) > 1]
     exact_pos.sort(key=lambda g: g[0])
@@ -111,7 +111,7 @@ def dedup_records(
     near_groups = None
     near_pairs = None
     if near_duplicates:
-        texts = {keys[p]: rec.text for p, (_, rec) in enumerate(order) if rec.text.strip()}
+        texts = {keys[p]: order[p][1].text for p in with_words}
         nd = find_near_duplicates(texts, threshold=threshold, num_perm=num_perm)
         near_pairs = []
         for pair, sim in sorted(nd.similarity_scores.items()):
@@ -128,5 +128,5 @@ def dedup_records(
         near_groups=near_groups,
         near_pairs=near_pairs,
         removable=removable,
-        empty_count=empty,
+        empty_count=len(order) - len(with_words),
     )

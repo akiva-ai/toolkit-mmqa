@@ -55,6 +55,13 @@ def test_empty_records_are_counted_not_grouped() -> None:
     assert result.exact_groups == []
 
 
+def test_records_without_words_are_not_near_duplicates_either() -> None:
+    result = dedup_records([_src("d", "!!!", "!!!", "👍👍👍", "👍👍👍")], near_duplicates=True)
+    assert result.empty_count == 4
+    assert result.near_groups == []
+    assert result.removable == []
+
+
 def test_hindi_records_differing_in_vowel_signs_are_kept() -> None:
     result = dedup_records([_src("d", "मेरा बेटा", "मेरी बेटी", "मेरा बेटा!")])
     assert [r["index"] for r in result.removable] == [2]
